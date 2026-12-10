@@ -4,17 +4,24 @@ Centre de contrôle personnel : projets, tâches, notes et assistant, accessible
 
 ## État réel du projet
 
-- Dépôt privé : `leandrebasso/atlas-os`.
+- Dépôt public : `leandrebasso/atlas-os`, ouvert pour permettre l'hébergement gratuit. Aucun secret, jeton ni donnée personnelle n'y figure.
 - Aucune version V1 ni branche `v2-secure` n'était présente dans le dépôt au moment de la reprise : le dépôt était vide (0 fichier, 0 branche, aucun tag) et aucun autre dépôt du compte ne contenait ATLAS.
 - Cette V2 est donc une reconstruction complète de l'application, à partir de l'identité visuelle décrite (sombre, bleu électrique, violet, cartes, animations, graphiques, navigation) et des exigences fonctionnelles transmises.
 - Interface sans étape de build : HTML, CSS et modules JavaScript natifs. Aucune dépendance npm à installer, donc aucun risque de build cassé sur l'hébergeur et un chargement plus rapide sur mobile.
+
+## Accès en ligne
+
+- Application : https://leandrebasso.github.io/atlas-os/ (GitHub Pages, gratuit, sans carte bancaire).
+- Hébergement statique : GitHub Pages sert uniquement `public/`. Les modules `functions/` et la base D1 ne sont pas exécutés sur Pages.
+- Mode local : sans API joignable, le client bascule automatiquement sur IndexedDB (`public/assets/local.js`). Les données restent sur l'appareil, l'application fonctionne hors connexion et s'installe comme PWA.
+- Synchronisation entre appareils : elle nécessite le petit serveur Cloudflare (Pages Functions + D1), toujours gratuit. Une fois déployé, le même client détecte `/api/health` et repasse en mode serveur sans modification.
 
 ## Architecture
 
 | Élément | Choix |
 | --- | --- |
-| Code source | GitHub privé (`leandrebasso/atlas-os`) |
-| Frontend | Cloudflare Pages, fichiers statiques dans `public/` |
+| Code source | GitHub public (`leandrebasso/atlas-os`) |
+| Frontend | GitHub Pages (`public/`), ou Cloudflare Pages pour le mode serveur |
 | Backend | Cloudflare Pages Functions (`functions/api/[[path]].js`) |
 | Base de données | Cloudflare D1 (SQLite managé), schéma dans `schema.sql` |
 | Authentification | Session opaque en cookie `HttpOnly; Secure; SameSite=Lax`, hachage PBKDF2-SHA256 210 000 itérations |
