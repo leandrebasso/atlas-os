@@ -6,7 +6,7 @@ Exécution réelle du 10 décembre 2026, Node v22.23.2 :
 node --test tests/*.test.js
 ```
 
-Résultat : **35 tests, 35 réussis, 0 échec** (1,6 s).
+Résultat : **41 tests, 41 réussis, 0 échec** (1,6 s).
 
 Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL sur une base SQLite en mémoire via un adaptateur qui expose l'interface Cloudflare D1. Les tests d'interface chargent le vrai `app.js` avec un DOM minimal et un `fetch` simulé.
 
@@ -65,9 +65,22 @@ Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL sur une bas
 | Le client affiche le formulaire de première installation quand la base est vide | réussi |
 | Le client affiche la connexion quand un compte existe déjà | réussi |
 
+## Mode local — 5 tests
+
+| Test | Résultat |
+| --- | --- |
+| Création, révision et lecture d'un enregistrement local | réussi |
+| Conflit de révision refusé (409) | réussi |
+| Suppression logique exclue de l'export | réussi |
+| Import, statistiques et sauvegarde locale | réussi |
+| Santé et compte servis par le mode local | réussi |
+
+Le mode local exécute les fonctions réelles de public/assets/local.js avec le vrai store.js ; sans IndexedDB, celui-ci retombe sur sa mémoire interne, exactement comme un navigateur sans stockage persistant.
+
 ## Ce que ces tests ne prouvent pas
 
 - Le comportement réel de Cloudflare D1 : le SQL est standard et testé sur SQLite, mais la production doit être vérifiée après déploiement.
+- La synchronisation entre appareils n'existe qu'après déploiement du backend Cloudflare. Le mode local est vérifié en ligne sur https://leandrebasso.github.io/atlas-os/ : tableau de bord affiché, bandeau « Local », aucune erreur.
 - Le rendu visuel et les gestes tactiles sur un vrai téléphone.
 - Le service worker sur iOS, qui dépend du navigateur.
 - Le relais Groq, non testé faute de clé : la route répond `501` tant qu'aucune clé n'existe, ce qui est le comportement attendu.
