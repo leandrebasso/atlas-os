@@ -12,4 +12,4 @@ jobs:
         with:
           node-version: '22'
       - name: Tests serveur et sécurité
-        run: node --test tests/
+        run: node --test tests/*.test.js

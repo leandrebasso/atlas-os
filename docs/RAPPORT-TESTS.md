@@ -1,16 +1,16 @@
 # Rapport de tests — ATLAS OS V2
 
-Exécution réelle du 10 décembre 2026, Node v22.23.2, commande :
+Exécution réelle du 10 décembre 2026, Node v22.23.2 :
 
 ```bash
-node --test tests/security.test.js tests/sync.test.js tests/assets.test.js
+node --test tests/*.test.js
 ```
 
-Résultat : **33 tests, 33 réussis, 0 échec** (durée 1,5 s).
+Résultat : **35 tests, 35 réussis, 0 échec** (1,6 s).
 
-Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL, sur une base SQLite en mémoire via un adaptateur qui expose l'interface Cloudflare D1.
+Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL sur une base SQLite en mémoire via un adaptateur qui expose l'interface Cloudflare D1. Les tests d'interface chargent le vrai `app.js` avec un DOM minimal et un `fetch` simulé.
 
-## Sécurité (15 tests)
+## Sécurité — 16 tests
 
 | Test | Résultat |
 | --- | --- |
@@ -28,9 +28,10 @@ Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL, sur une ba
 | Cloisonnement : un second compte ne voit ni ne modifie les données du propriétaire | réussi |
 | L'export ne contient aucun secret | réussi |
 | IA non configurée : statut honnête et refus explicite (501) | réussi |
+| Corps invalide rejeté (mauvais content-type) | réussi |
 | Changement de mot de passe : ancien invalide, autres sessions révoquées | réussi |
 
-## Synchronisation et données (11 tests)
+## Synchronisation et données — 10 tests
 
 | Test | Résultat |
 | --- | --- |
@@ -44,9 +45,8 @@ Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL, sur une ba
 | Sauvegardes limitées à 10 et listées | réussi |
 | Validation : type inconnu, données non objet, enregistrement trop gros | réussi |
 | Statistiques par type | réussi |
-| Corps invalide rejeté (mauvais content-type) | réussi |
 
-## Fichiers statiques, PWA et absence de fuite (7 tests)
+## Fichiers statiques, PWA et absence de fuite — 7 tests
 
 | Test | Résultat |
 | --- | --- |
@@ -58,9 +58,16 @@ Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL, sur une ba
 | La clé IA n'est jamais renvoyée par l'API | réussi |
 | Les routes de données exigent une session serveur | réussi |
 
+## Interface — 2 tests
+
+| Test | Résultat |
+| --- | --- |
+| Le client affiche le formulaire de première installation quand la base est vide | réussi |
+| Le client affiche la connexion quand un compte existe déjà | réussi |
+
 ## Ce que ces tests ne prouvent pas
 
-- Le comportement réel de Cloudflare D1 (le SQL est standard, mais la production doit être vérifiée après déploiement).
+- Le comportement réel de Cloudflare D1 : le SQL est standard et testé sur SQLite, mais la production doit être vérifiée après déploiement.
 - Le rendu visuel et les gestes tactiles sur un vrai téléphone.
-- Le bon fonctionnement du service worker sur iOS, qui dépend du navigateur.
+- Le service worker sur iOS, qui dépend du navigateur.
 - Le relais Groq, non testé faute de clé : la route répond `501` tant qu'aucune clé n'existe, ce qui est le comportement attendu.
