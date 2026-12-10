@@ -1,22 +1,25 @@
 // Service worker ATLAS OS : coquille mise en cache, API toujours en reseau.
 // Aucune donnee personnelle n'est mise en cache par le service worker.
-const VERSION = 'atlas-v2.0.0';
+const VERSION = 'atlas-v2.1.0';
 const SHELL = [
-  '/',
-  '/index.html',
-  '/assets/app.css',
-  '/assets/app.js',
-  '/assets/api.js',
-  '/assets/store.js',
-  '/assets/charts.js',
-  '/manifest.webmanifest',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png'
+  '',
+  'index.html',
+  'assets/app.css',
+  'assets/app.js',
+  'assets/api.js',
+  'assets/local.js',
+  'assets/store.js',
+  'assets/charts.js',
+  'manifest.webmanifest',
+  'icons/icon-192.png',
+  'icons/icon-512.png'
 ];
+
+const scopeUrl = (path) => new URL(path, self.registration.scope).href;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(VERSION).then((cache) => cache.addAll(SHELL.map(scopeUrl))).then(() => self.skipWaiting())
   );
 });
 
@@ -31,7 +34,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.includes('/api/')) return;
+  const navigation = event.request.mode === 'navigate';
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const network = fetch(event.request)
@@ -42,7 +46,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => cached);
+        .catch(() => cached || (navigation ? caches.match(scopeUrl('index.html')) : cached));
       return cached || network;
     })
   );

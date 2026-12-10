@@ -143,7 +143,7 @@ async function refresh({ silent = true } = {}) {
   try {
     await pullAll();
     state.online = true;
-    setSync('idle', 'Synchronisé');
+    setSync(api.mode === 'local' ? 'offline' : 'idle', api.mode === 'local' ? 'Local' : 'Synchronisé');
     if (!silent) toast('Données à jour.');
     render();
   } catch (error) {
@@ -173,7 +173,7 @@ async function persist(id, type, data, { baseRev = null, force = false } = {}) {
     const result = await api.put(id, { type, data, baseRev, force });
     state.records.set(id, { ...optimistic, rev: result.record.rev, updatedAt: result.record.updatedAt });
     await store.saveRecords([state.records.get(id)]);
-    setSync('idle', 'Synchronisé');
+    setSync(api.mode === 'local' ? 'offline' : 'idle', api.mode === 'local' ? 'Local' : 'Synchronisé');
     render();
     return true;
   } catch (error) {
@@ -1065,12 +1065,16 @@ async function start() {
       state.user = me.user;
       await pullAll();
       state.online = true;
-      setSync('idle', 'Synchronisé');
+      setSync(api.mode === 'local' ? 'offline' : 'idle', api.mode === 'local' ? 'Local' : 'Synchronisé');
       const ai = await api.aiStatus().catch(() => null);
       if (ai) state.ai = { configured: ai.configured, model: ai.model };
       bootEl.hidden = true;
       render();
       await flushQueue();
+      if (api.mode === 'local') {
+        setSync('offline', 'Local');
+        toast('Mode local : vos données restent sur cet appareil. La synchronisation entre appareils demande le serveur.');
+      }
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         renderLogin();
@@ -1296,7 +1300,7 @@ window.addEventListener('beforeinstallprompt', (event) => {
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
 
 const initialRoute = location.hash.replace('#/', '');

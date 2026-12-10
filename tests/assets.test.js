@@ -18,10 +18,13 @@ function walk(dir, acc = []) {
 
 test('les fichiers references par index.html existent', () => {
   const html = readFileSync(join(root, 'public/index.html'), 'utf8');
-  const refs = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]);
+  const refs = [...html.matchAll(/(?:href|src)="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((v) => !/^(?:https?:|data:|#|mailto:)/.test(v));
   assert.ok(refs.length >= 4);
   for (const ref of refs) {
-    const path = join(root, 'public', ref.replace(/^\//, ''));
+    assert.ok(!ref.startsWith('/'), `les chemins doivent rester relatifs : ${ref}`);
+    const path = join(root, 'public', ref.replace(/^\.\//, ''));
     assert.ok(existsSync(path), `fichier manquant : ${ref}`);
   }
 });
@@ -29,21 +32,22 @@ test('les fichiers references par index.html existent', () => {
 test('le service worker ne met en cache que des fichiers presents', () => {
   const sw = readFileSync(join(root, 'public/sw.js'), 'utf8');
   const list = sw.slice(sw.indexOf('const SHELL'), sw.indexOf('];'));
-  const refs = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((v) => v.startsWith('/'));
+  const refs = [...list.matchAll(/^\s*'([^']*)',?$/gm)].map((m) => m[1]);
+  assert.ok(refs.length >= 8);
   for (const ref of refs) {
-    const path = join(root, 'public', ref.replace(/^\//, ''));
-    assert.ok(existsSync(path), `fichier manquant pour le cache : ${ref}`);
+    const path = join(root, 'public', ref);
+    assert.ok(existsSync(path), `fichier manquant pour le cache : ${ref || '(racine)'}`);
   }
-  assert.ok(sw.includes("url.pathname.startsWith('/api/')"), 'l API ne doit jamais etre servie depuis le cache');
+  assert.ok(sw.includes("url.pathname.includes('/api/')"), 'l API ne doit jamais etre servie depuis le cache');
 });
 
 test('le manifeste PWA est valide et installable', () => {
   const manifest = JSON.parse(readFileSync(join(root, 'public/manifest.webmanifest'), 'utf8'));
   assert.equal(manifest.display, 'standalone');
-  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.start_url, './');
   assert.ok(manifest.icons.length >= 3);
   for (const icon of manifest.icons) {
-    assert.ok(existsSync(join(root, 'public', icon.src.replace(/^\//, ''))), `icone manquante : ${icon.src}`);
+    assert.ok(existsSync(join(root, 'public', icon.src.replace(/^\.?\//, ''))), `icone manquante : ${icon.src}`);
   }
   assert.ok(manifest.icons.some((icon) => icon.purpose === 'maskable'));
 });
@@ -89,5 +93,15 @@ test('les routes de donnees exigent une session serveur', () => {
   assert.ok(guard > 0);
   for (const marker of ["path === 'records'", "path === 'export'", "path === 'import'"]) {
     assert.ok(router.indexOf(marker) > guard, `${marker} doit etre apres le controle de session`);
+  }
+});
+
+test('le mode local prend le relais sans API', () => {
+  const api = readFileSync(join(root, 'public/assets/api.js'), 'utf8');
+  const local = readFileSync(join(root, 'public/assets/local.js'), 'utf8');
+  assert.ok(api.includes("from './local.js'"), 'api.js doit charger le mode local');
+  assert.ok(api.includes("return 'local'"), 'api.js doit basculer en local sans serveur');
+  for (const method of ['pull', 'put', 'remove', 'bulk', 'exportAll', 'importData']) {
+    assert.ok(local.includes(method + '('), 'le mode local doit implementer ' + method);
   }
 });
