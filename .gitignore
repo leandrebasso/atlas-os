@@ -1,0 +1,45 @@
+# Dependances
+node_modules/
+.pnp/
+.pnp.js
+
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+.dev.vars.example
+*.pem
+*.key
+wrangler.toml.bak
+
+# Build et caches
+dist/
+build/
+.wrangler/
+.turbo/
+.cache/
+coverage/
+*.tsbuildinfo
+
+# Journaux
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Systeme
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Sauvegardes locales exportees (ne jamais versionner de donnees personnelles)
+exports/
+backups/
+*.sqlite
+*.sqlite3
+*.db

@@ -1,0 +1,4 @@
+# Copier vers .dev.vars pour le developpement local uniquement.
+# .dev.vars est ignore par git : ne jamais committer de secret.
+SETUP_TOKEN=remplacer-par-un-jeton-aleatoire-long
+GROQ_API_KEY=

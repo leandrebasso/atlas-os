@@ -1,0 +1,12 @@
+{
+  "name": "atlas-os",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ATLAS OS V2 - centre de controle personnel securise (Cloudflare Pages + D1)",
+  "scripts": {
+    "test": "node --test tests/",
+    "dev": "wrangler pages dev public --d1 ATLAS_DB --compatibility-date=2026-01-01"
+  },
+  "engines": { "node": ">=22" }
+}

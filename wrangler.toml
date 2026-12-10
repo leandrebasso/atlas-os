@@ -1,0 +1,8 @@
+name = "atlas-os"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "public"
+
+[[d1_databases]]
+binding = "ATLAS_DB"
+database_name = "atlas-db"
+database_id = "REMPLACER_PAR_L_ID_D1"
