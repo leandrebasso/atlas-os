@@ -1,4 +1,4 @@
-# Sécurité ATLAS OS V2
+# Sécurité ATLAS OS V2.2
 
 ## Modèle de menace
 
@@ -19,10 +19,20 @@ L'application est publiée sur Internet : le dépôt privé ne protège pas l'UR
 | Écrasement silencieux | Conflit `409`, version serveur préservée, version locale conservée en copie |
 | XSS | Aucun `innerHTML` de contenu utilisateur non échappé : helper `esc()` sur toutes les valeurs |
 | Fuite par cache | API en `no-store`, service worker qui n'intercepte jamais `/api/` |
-| Énumération | Message de connexion identique quel que soit le compte, inscription fermée |
+| Énumération | Message de connexion identique que l'adresse existe ou non, délai constant, limitation par IP |
+| Abus d'inscription | Inscription plafonnée (`MAX_ACCOUNTS`, 25 par défaut), 5 créations par IP et par heure, réponse `403` au-delà |
+| Comptes sur un appareil | Un espace IndexedDB par compte (nom dérivé de l'adresse), session séparée, aucune donnée partagée entre comptes |
+| Mot de passe local | Jamais stocké en clair : PBKDF2-SHA256, 210 000 itérations, sel de 16 octets, comparaison à temps constant |
+
+## Comptes (version 2.2)
+
+- Le mode local (GitHub Pages) n'a pas de serveur : le contrôle d'accès protège l'usage courant de l'application, pas un adversaire qui aurait physiquement l'appareil et ouvrirait les outils de développement. Les données locales ne sont pas chiffrées au repos ; les mots de passe, eux, ne sont stockés que hachés.
+- Le mode serveur reste le seul qui protège réellement les données en cas de perte ou de vol de l'appareil : les enregistrements ne quittent jamais le serveur sans session valide.
+- « Oublier un compte » supprime la base locale du compte après vérification du mot de passe ; les autres comptes ne sont pas touchés.
 
 ## Ce qui n'est pas couvert
 
 - Pas de 2FA (non demandée) ; le mot de passe est l'unique facteur.
-- Pas de limitation distribuée par e-mail (seulement par IP), suffisant pour un compte unique.
+- Pas de limitation distribuée par e-mail (seulement par IP), suffisante pour un usage personnel.
+- Pas de chiffrement des données locales au repos en mode statique.
 - Les journaux Cloudflare restent soumis à la politique de l'hébergeur.
