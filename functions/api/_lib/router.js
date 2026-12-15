@@ -34,7 +34,7 @@ import {
   MAX_BULK_ITEMS
 } from './records.js';
 
-const VERSION = '2.0.0';
+const VERSION = '2.2.0';
 
 function route(path) {
   return path.replace(/^\/+|\/+$/g, '');
@@ -58,6 +58,8 @@ export async function handle(request, env, context) {
       return ok({
         version: VERSION,
         setupRequired: users === 0,
+        accounts: users,
+        maxAccounts: Number(env.MAX_ACCOUNTS || 25),
         configured: { database: true, ai: Boolean(env.GROQ_API_KEY) },
         time: nowMs()
       });
@@ -87,6 +89,41 @@ export async function handle(request, env, context) {
       const session = await createSession(db, userId, request);
       await createSnapshot(db, userId, 'initial');
       await audit(db, userId, 'account.created', request);
+      return ok(
+        { user: { id: userId, email, name: String(body.name || '') }, expiresAt: session.expiresAt },
+        201,
+        { 'set-cookie': sessionCookie(session.token) }
+      );
+    }
+
+    // --- Creation d'un compte supplementaire -------------------------------
+    // L'inscription est ouverte, mais limitee par IP et par un plafond de
+    // comptes. Chaque compte ne voit que ses propres enregistrements.
+    if (path === 'auth/register' && method === 'POST') {
+      const body = await readJson(request, 8192);
+      const email = validateEmail(body.email);
+      validatePassword(body.password);
+      const { ipHash, emailHash } = await loginGuard(db, request, email);
+      const existing = await db.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
+      if (existing) {
+        await recordAttempt(db, ipHash, emailHash, false);
+        return fail(409, 'account_exists', 'Cette adresse est deja utilisee.');
+      }
+      const total = await countUsers(db);
+      const maxAccounts = Number(env.MAX_ACCOUNTS || 25);
+      if (total >= maxAccounts) {
+        return fail(403, 'registration_closed', 'Nombre maximal de comptes atteint sur ce serveur.');
+      }
+      const passwordHash = await hashPassword(body.password);
+      const userId = newId();
+      await db
+        .prepare('INSERT INTO users (id, email, password_hash, name, created_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(userId, email, passwordHash, String(body.name || '').slice(0, 80), nowMs())
+        .run();
+      const session = await createSession(db, userId, request);
+      await createSnapshot(db, userId, 'initial');
+      await recordAttempt(db, ipHash, emailHash, true);
+      await audit(db, userId, 'account.created', request, 'register');
       return ok(
         { user: { id: userId, email, name: String(body.name || '') }, expiresAt: session.expiresAt },
         201,
