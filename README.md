@@ -1,4 +1,4 @@
-# ATLAS OS V2
+# ATLAS OS V2.2
 
 Centre de contrôle personnel : projets, tâches, notes et assistant, accessibles depuis un ordinateur ou un téléphone, derrière une authentification stricte et une base de données serveur.
 
@@ -16,6 +16,16 @@ Centre de contrôle personnel : projets, tâches, notes et assistant, accessible
 - Mode local : sans API joignable, le client bascule automatiquement sur IndexedDB (`public/assets/local.js`). Les données restent sur l'appareil, l'application fonctionne hors connexion et s'installe comme PWA.
 - Synchronisation entre appareils : elle nécessite le petit serveur Cloudflare (Pages Functions + D1), toujours gratuit. Une fois déployé, le même client détecte `/api/health` et repasse en mode serveur sans modification.
 
+## Comptes (version 2.2)
+
+- Plusieurs comptes par appareil : chacun a son adresse e-mail, son mot de passe et ses données.
+- À l'ouverture, l'application demande le compte. Le premier lancement crée le compte et reprend les données de l'ancienne version anonyme.
+- Changement de compte en deux gestes (barre latérale ou Réglages → Comptes sur cet appareil), sans perte : chaque compte garde sa propre base IndexedDB (`atlas-os-cache::u-<email>`).
+- Se déconnecter ne supprime rien ; seul « Oublier » efface les données locales d'un compte, après saisie du mot de passe.
+- Mode local : mot de passe vérifié dans le navigateur (PBKDF2-SHA256, 210 000 itérations, sel aléatoire), 12 comptes maximum par appareil.
+- Mode serveur : `POST /api/auth/register` crée le compte, les données restent cloisonnées par `user_id` et l'inscription est plafonnée par `MAX_ACCOUNTS` (25 par défaut) avec limitation de débit.
+- Détail du fonctionnement : `docs/COMPTES.md`.
+
 ## Architecture
 
 | Élément | Choix |
@@ -31,7 +41,8 @@ Coût : offres gratuites Cloudflare Pages et D1, sans carte bancaire. Aucun abon
 
 ## Sécurité
 
-- Un seul compte possible : `POST /api/setup` exige le secret serveur `SETUP_TOKEN` et se ferme dès que la table `users` contient une ligne. Aucune route d'inscription.
+- Inscription ouverte mais plafonnée : `POST /api/auth/register` vérifie l'e-mail et un mot de passe de 12 caractères minimum, limite les tentatives par IP et par adresse, répond `409` si l'adresse existe et `403` au-delà de `MAX_ACCOUNTS` (25 par défaut). `POST /api/setup` reste disponible pour l'installation initiale avec `SETUP_TOKEN`.
+- Chaque compte est cloisonné : toutes les requêtes filtrent sur le `user_id` de la session, jamais sur une valeur envoyée par le client.
 - Toutes les routes de données appellent `requireUser()` : le `user_id` vient de la session en base, jamais du client.
 - Toutes les requêtes SQL sont paramétrées (`?` + `bind`), y compris les identifiants et les types.
 - Anti-CSRF : `SameSite=Lax`, contrôle d'origine sur toute méthode d'écriture, corps JSON obligatoire.
@@ -56,7 +67,7 @@ Coût : offres gratuites Cloudflare Pages et D1, sans carte bancaire. Aucun abon
 npm test        # ou : node --test tests/
 ```
 
-Les tests exécutent la vraie logique serveur (routeur, hachage, SQL) sur une base SQLite en mémoire via un adaptateur D1. Voir `docs/RAPPORT-TESTS.md`.
+Les tests exécutent la vraie logique serveur (routeur, hachage, SQL) sur une base SQLite en mémoire via un adaptateur D1, ainsi que les modules client (comptes, stockage par compte, API locale). `tests/accounts.test.js` vérifie la création de compte, le cloisonnement des données, la survie des données à la déconnexion, le changement de mot de passe et l'isolation du cache. Voir `docs/RAPPORT-TESTS.md`.
 
 ## Déploiement (Cloudflare, gratuit, sans carte)
 
@@ -68,7 +79,7 @@ Les tests exécutent la vraie logique serveur (routeur, hachage, SQL) sur une ba
    - `GROQ_API_KEY` (secret, optionnel) : clé IA, jamais côté navigateur.
    - `GROQ_MODEL` (variable, optionnel).
    - `ATLAS_DB` (binding D1).
-5. Ouvrir l'application, saisir le jeton pour créer l'unique compte, puis fermer l'onglet d'installation.
+5. Ouvrir l'application, saisir le jeton pour créer le premier compte, puis fermer l'onglet d'installation. Les comptes suivants se créent depuis l'écran de connexion (« Créer un autre compte »).
 
 ## Développement local
 
