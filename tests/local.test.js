@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localApi } from '../public/assets/local.js';
+import { accounts } from '../public/assets/accounts.js';
+
+// Un compte est obligatoire depuis la version 2.2 : on en cree un pour les tests.
+await accounts.register({ email: 'local-test@atlas.test', password: 'phrase-de-test-atlas-2026', name: 'Test local' });
 
 // Le mode local est execute pour de vrai : IndexedDB absent en Node,
 // store.js retombe sur sa memoire interne, comme le fait un navigateur
@@ -47,5 +51,5 @@ test('mode local : la sante et le compte sont locaux', async () => {
   assert.equal(health.mode, 'local');
   assert.equal(health.setupRequired, false);
   const me = await localApi.me();
-  assert.equal(me.user.email, 'local@atlas');
+  assert.equal(me.user.email, 'local-test@atlas.test');
 });
