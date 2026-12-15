@@ -1,6 +1,8 @@
 import { api, ApiError } from './api.js';
 import { store } from './store.js';
 import { ring, bars } from './charts.js';
+import { accounts } from './accounts.js';
+import { resetCache } from './local.js';
 
 const appEl = document.getElementById('app');
 const overlayEl = document.getElementById('overlay');
@@ -17,7 +19,9 @@ const state = {
   ai: { configured: false, model: '' },
   chat: [],
   taskFilter: 'all',
-  installEvent: null
+  installEvent: null,
+  accountsList: [],
+  lastEmail: ''
 };
 
 const ICONS = {
@@ -293,7 +297,8 @@ function shell(view, subtitle) {
             <div class="userbox__mail">${esc(state.user?.email || '')}</div>
           </div>
         </div>
-        <button class="btn btn--ghost btn--block" data-action="logout">${icon('logout')} Déconnexion</button>
+        <button class="btn btn--ghost btn--block btn--sm" data-action="switch-account">${icon('user')} Changer de compte</button>
+        <button class="btn btn--ghost btn--block btn--sm" data-action="logout">${icon('logout')} Déconnexion</button>
       </div>
     </aside>
 
@@ -650,6 +655,28 @@ function viewSettings() {
     <section class="hero">
       <div><h1>Réglages</h1><p>Profil, sécurité, sauvegardes et état de l’application.</p></div>
     </section>
+
+    <article class="card" style="margin-bottom:16px">
+      <div class="card__head"><h2>Comptes sur cet appareil</h2><div class="spacer"></div><span class="chip chip--blue">${state.accountsList.length}</span></div>
+      <p class="hint">Chaque compte possède ses propres projets, tâches et notes. Changer de compte ne supprime aucune donnée.</p>
+      <div class="list">
+        ${state.accountsList.map((account) => `
+          <div class="row">
+            <div class="row__main">
+              <div class="row__title">${esc(account.name || account.email)}</div>
+              <div class="row__meta"><span>${esc(account.email)}</span></div>
+            </div>
+            <div class="inline">
+              ${state.user && account.email === state.user.email
+                ? '<span class="chip chip--green">actif</span>'
+                : `<button class="btn btn--ghost btn--sm" data-action="pick-account" data-email="${esc(account.email)}">Ouvrir</button>`}
+              <button class="btn btn--ghost btn--sm" data-action="forget-account" data-email="${esc(account.email)}">Oublier</button>
+            </div>
+          </div>`).join('')}
+      </div>
+      <div class="divider"></div>
+      <button class="btn btn--block" data-action="add-account">${icon('plus')} Ajouter un compte</button>
+    </article>
 
     <div class="grid grid--2">
       <article class="card">
@@ -1019,42 +1046,92 @@ function authShell(inner) {
     </div>`;
 }
 
+function accountChoices() {
+  if (!state.accountsList.length) return '';
+  return '<div class="accounts">' + state.accountsList.map((account) => {
+    const label = account.name || account.email;
+    const tag = account.email === state.lastEmail ? '<span class="account__tag">dernier</span>' : '';
+    return '<button class="account" type="button" data-action="pick-account" data-email="' + esc(account.email) + '">' +
+      '<span class="account__avatar">' + esc(label.slice(0, 1).toUpperCase()) + '</span>' +
+      '<span class="account__body"><span class="account__name">' + esc(label) + '</span>' +
+      '<span class="account__mail">' + esc(account.email) + '</span></span>' + tag + '</button>';
+  }).join('') + '</div>';
+}
+
 function renderLogin(message = '') {
   appEl.hidden = false;
   bootEl.hidden = true;
   appEl.innerHTML = authShell(`
     <h1>Connexion</h1>
-    <p class="lead">Espace privé. Un seul compte autorisé.</p>
+    <p class="lead">Choisissez un compte ou entrez une autre adresse. Vos données restent attachées à chaque compte.</p>
+    ${accountChoices()}
     <p class="auth__error" ${message ? '' : 'hidden'}>${esc(message)}</p>
     <form data-form="login">
-      <div class="field"><label class="label" for="email">Adresse e-mail</label><input class="input" id="email" name="email" type="email" autocomplete="username" required /></div>
+      <div class="field"><label class="label" for="email">Adresse e-mail</label><input class="input" id="email" name="email" type="email" autocomplete="username" value="${esc(state.lastEmail || '')}" required /></div>
       <div class="field"><label class="label" for="password">Mot de passe</label><input class="input" id="password" name="password" type="password" autocomplete="current-password" required /></div>
       <button class="btn btn--primary btn--block" type="submit">Entrer dans ATLAS</button>
     </form>
-    <p class="auth__foot">Inscription désactivée. Les tentatives répétées sont bloquées côté serveur.</p>`);
+    <button class="btn btn--ghost btn--block" type="button" data-action="add-account">Créer un autre compte</button>
+    <p class="auth__foot">Changer de compte ne supprime rien : chaque compte garde ses projets, ses tâches et ses notes.</p>`);
+  const password = appEl.querySelector('#password');
+  if (password && document.activeElement === document.body) password.focus();
 }
 
-function renderSetup() {
+function renderRegister({ first = false, token = false, message = '' } = {}) {
   appEl.hidden = false;
   bootEl.hidden = true;
   appEl.innerHTML = authShell(`
-    <h1>Première installation</h1>
-    <p class="lead">Créez l’unique compte propriétaire. Le jeton d’installation est fourni par le serveur, jamais par cette page.</p>
-    <p class="auth__error" data-role="error" hidden></p>
-    <form data-form="setup">
-      <div class="field"><label class="label" for="sName">Prénom</label><input class="input" id="sName" name="name" maxlength="60" /></div>
-      <div class="field"><label class="label" for="sEmail">Adresse e-mail</label><input class="input" id="sEmail" name="email" type="email" required /></div>
-      <div class="field"><label class="label" for="sPassword">Mot de passe (12 caractères min.)</label><input class="input" id="sPassword" name="password" type="password" minlength="12" required autocomplete="new-password" /></div>
-      <div class="field"><label class="label" for="sToken">Jeton d’installation</label><input class="input" id="sToken" name="token" required autocomplete="off" /></div>
-      <button class="btn btn--primary btn--block" type="submit">Créer mon compte</button>
+    <h1>${first ? 'Votre compte' : 'Nouveau compte'}</h1>
+    <p class="lead">${first ? 'Créez le compte qui protège ATLAS sur cet appareil. Les données déjà présentes sont reprises automatiquement.' : 'Un compte de plus sur cet appareil. Ses données restent séparées de celles des autres comptes.'}</p>
+    <p class="auth__error" data-role="error" ${message ? '' : 'hidden'}>${esc(message)}</p>
+    <form data-form="register">
+      <div class="field"><label class="label" for="rName">Prénom</label><input class="input" id="rName" name="name" maxlength="60" autocomplete="given-name" /></div>
+      <div class="field"><label class="label" for="rEmail">Adresse e-mail</label><input class="input" id="rEmail" name="email" type="email" autocomplete="username" required /></div>
+      <div class="field"><label class="label" for="rPassword">Mot de passe (12 caractères minimum)</label><input class="input" id="rPassword" name="password" type="password" minlength="12" autocomplete="new-password" required /></div>
+      <div class="field"><label class="label" for="rConfirm">Confirmer le mot de passe</label><input class="input" id="rConfirm" name="confirm" type="password" minlength="12" autocomplete="new-password" required /></div>
+      ${token ? '<div class="field"><label class="label" for="rToken">Jeton d’installation</label><input class="input" id="rToken" name="token" autocomplete="off" required /></div>' : ''}
+      <button class="btn btn--primary btn--block" type="submit">Créer le compte</button>
     </form>
-    <p class="auth__foot">Ce formulaire se ferme définitivement après la création du compte.</p>`);
+    <button class="btn btn--ghost btn--block" type="button" data-action="switch-account">J’ai déjà un compte</button>
+    <p class="auth__foot">Le mot de passe protège l’accès à ce compte. Il n’est jamais stocké en clair.</p>`);
+}
+
+function renderSetup() {
+  renderRegister({ first: true, token: api.mode === 'server' });
 }
 
 /* ---------- Demarrage ---------- */
+async function openAccount(account) {
+  store.setNamespace(accounts.namespaceFor(account.email));
+  resetCache();
+  state.records.clear();
+  state.cursor = '0:';
+  state.user = { email: account.email, name: account.name || '' };
+  state.lastEmail = account.email;
+  await pullAll();
+  state.online = true;
+  bootEl.hidden = true;
+  render();
+}
+
 async function start() {
   try {
     const health = await api.health();
+    accounts.setMode(api.mode);
+    state.accountsList = await accounts.list();
+
+    if (api.mode === 'local') {
+      const current = await accounts.current();
+      state.lastEmail = current ? current.email : (state.accountsList[0] ? state.accountsList[0].email : '');
+      if (!current) {
+        renderRegister({ first: state.accountsList.length === 0 });
+        return;
+      }
+      await openAccount(current);
+      setSync('offline', 'Local');
+      return;
+    }
+
     if (health.setupRequired) {
       renderSetup();
       return;
@@ -1063,43 +1140,42 @@ async function start() {
     try {
       const me = await api.me();
       state.user = me.user;
+      state.lastEmail = me.user.email;
+      await accounts.remember({ email: me.user.email, name: me.user.name }).catch(() => {});
+      state.accountsList = await accounts.list();
       await pullAll();
       state.online = true;
-      setSync(api.mode === 'local' ? 'offline' : 'idle', api.mode === 'local' ? 'Local' : 'Synchronisé');
+      setSync('idle', 'Synchronisé');
       const ai = await api.aiStatus().catch(() => null);
       if (ai) state.ai = { configured: ai.configured, model: ai.model };
       bootEl.hidden = true;
       render();
       await flushQueue();
-      if (api.mode === 'local') {
-        setSync('offline', 'Local');
-        toast('Mode local : vos données restent sur cet appareil. La synchronisation entre appareils demande le serveur.');
-      }
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         renderLogin();
+        return;
+      }
+      const cached = await store.allRecords().catch(() => []);
+      if (cached.length) {
+        for (const record of cached) state.records.set(record.id, record);
+        state.user = { email: state.lastEmail || '', name: '' };
+        state.online = false;
+        bootEl.hidden = true;
+        render();
+        setSync('offline', 'Hors connexion');
+        toast('Mode hors connexion : cache local affiché.', 'err');
       } else {
-        const cached = await store.allRecords();
-        if (cached.length) {
-          for (const record of cached) state.records.set(record.id, record);
-          state.user = { email: '', name: '' };
-          state.online = false;
-          bootEl.hidden = true;
-          render();
-          setSync('offline', 'Hors connexion');
-          toast('Mode hors connexion : cache local affiché.', 'err');
-        } else {
-          bootEl.hidden = true;
-          renderLogin('Serveur indisponible. Réessayez dans un instant.');
-        }
+        bootEl.hidden = true;
+        renderLogin('Serveur indisponible. Réessayez dans un instant.');
       }
     }
   } catch (error) {
     bootEl.hidden = true;
     appEl.hidden = false;
     appEl.innerHTML = authShell(`
-      <h1>Serveur indisponible</h1>
-      <p class="lead">ATLAS OS ne parvient pas à joindre son API. Vérifiez le déploiement Cloudflare.</p>
+      <h1>ATLAS indisponible</h1>
+      <p class="lead">${esc(error.message || 'Impossible de démarrer l’application.')}</p>
       <button class="btn btn--primary btn--block" data-action="refresh">Réessayer</button>`);
   }
 }
@@ -1119,14 +1195,52 @@ document.addEventListener('submit', async (event) => {
         await api.login({ email: values.get('email'), password: values.get('password') });
         const me = await api.me();
         state.user = me.user;
-        await pullAll();
-        bootEl.hidden = true;
-        render();
+        state.lastEmail = me.user.email;
+        state.accountsList = await accounts.list();
+        await openAccount({ email: me.user.email, name: me.user.name });
         const ai = await api.aiStatus().catch(() => null);
         if (ai) state.ai = { configured: ai.configured, model: ai.model };
         render();
+        toast('Connecté : ' + me.user.email);
       } catch (error) {
-        renderLogin(error.status === 429 ? 'Trop de tentatives. Réessayez dans 15 minutes.' : 'E-mail ou mot de passe incorrect.');
+        renderLogin(error.status === 429 ? 'Trop de tentatives. Réessayez dans 15 minutes.' : 'Adresse ou mot de passe incorrect.');
+      }
+      return;
+    }
+    if (kind === 'register') {
+      const values = new FormData(form);
+      const password = String(values.get('password') || '');
+      const confirm = String(values.get('confirm') || '');
+      const box = document.querySelector('[data-role="error"]');
+      const showError = (message) => {
+        if (box) {
+          box.hidden = false;
+          box.textContent = message;
+        }
+      };
+      if (password !== confirm) {
+        showError('Les deux mots de passe ne correspondent pas.');
+        return;
+      }
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        const result = await api.register({
+          name: values.get('name'),
+          email: values.get('email'),
+          password,
+          token: values.get('token') || undefined
+        });
+        const me = await api.me();
+        state.user = me.user;
+        state.lastEmail = me.user.email;
+        state.accountsList = await accounts.list();
+        await openAccount({ email: me.user.email, name: me.user.name });
+        toast(result && result.migrated ? 'Compte créé. ' + result.migrated + ' élément(s) repris de l’ancienne version.' : 'Compte créé. Bienvenue dans ATLAS.');
+        render();
+      } catch (error) {
+        button.disabled = false;
+        showError(error.message || 'Création impossible.');
       }
       return;
     }
@@ -1214,9 +1328,42 @@ document.addEventListener('click', async (event) => {
         await api.logout().catch(() => {});
         state.user = null;
         state.records.clear();
-        await store.clearAll();
+        resetCache();
         renderLogin();
         break;
+      case 'switch-account':
+        state.accountsList = await accounts.list();
+        renderLogin();
+        break;
+      case 'add-account':
+        renderRegister({ first: false });
+        break;
+      case 'pick-account':
+        state.lastEmail = target.dataset.email || '';
+        state.accountsList = await accounts.list();
+        renderLogin();
+        break;
+      case 'forget-account': {
+        const email = target.dataset.email || '';
+        if (!email) break;
+        if (!window.confirm('Oublier le compte ' + email + ' sur cet appareil ?\nSes données locales seront supprimées. Exportez-les avant si nécessaire.')) break;
+        const password = window.prompt('Mot de passe de ' + email + ' pour confirmer :') || '';
+        try {
+          await accounts.forget({ email, password });
+          if (state.user && state.user.email === email) {
+            await api.logout().catch(() => {});
+            state.user = null;
+            state.records.clear();
+          }
+          state.accountsList = await accounts.list();
+          toast('Compte oublié sur cet appareil.');
+          if (state.user) render();
+          else renderLogin();
+        } catch (error) {
+          toast(error.message || 'Suppression impossible.', 'err');
+        }
+        break;
+      }
       case 'export': exportJson(); break;
       case 'import': document.getElementById('importFile')?.click(); break;
       case 'backup':
