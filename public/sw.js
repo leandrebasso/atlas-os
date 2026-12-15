@@ -1,11 +1,12 @@
 // Service worker ATLAS OS : coquille mise en cache, API toujours en reseau.
 // Aucune donnee personnelle n'est mise en cache par le service worker.
-const VERSION = 'atlas-v2.1.0';
+const VERSION = 'atlas-v2.2.0';
 const SHELL = [
   '',
   'index.html',
   'assets/app.css',
   'assets/app.js',
+  'assets/accounts.js',
   'assets/api.js',
   'assets/local.js',
   'assets/store.js',
