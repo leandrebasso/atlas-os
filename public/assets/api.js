@@ -77,6 +77,7 @@ async function request(path, { method = 'GET', body, signal } = {}) {
 
 const ROUTES = {
   setup: (data) => ['/setup', { method: 'POST', body: data }],
+  register: (data) => ['/auth/register', { method: 'POST', body: data }],
   login: (data) => ['/auth/login', { method: 'POST', body: data }],
   logout: () => ['/auth/logout', { method: 'POST' }],
   me: () => ['/auth/me'],
@@ -119,6 +120,7 @@ export const api = {
   mode: 'unknown',
   health: () => dispatch('health', []),
   setup: (data) => dispatch('setup', [data]),
+  register: (data) => dispatch('register', [data]),
   login: (data) => dispatch('login', [data]),
   logout: () => dispatch('logout', []),
   me: () => dispatch('me', []),
