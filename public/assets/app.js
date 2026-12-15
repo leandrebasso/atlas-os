@@ -997,7 +997,7 @@ async function sendChat(form) {
 
 function exportJson() {
   const records = [...state.records.values()].filter((r) => !r.deleted).map((r) => ({ id: r.id, type: r.type, data: r.data }));
-  const blob = new Blob([JSON.stringify({ app: 'atlas-os', version: '2.0.0', exportedAt: new Date().toISOString(), records }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'atlas-os', version: '2.2.0', exportedAt: new Date().toISOString(), records }, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
