@@ -68,7 +68,7 @@ function mockFetch(handler) {
   };
 }
 
-test('le client affiche le formulaire de premiere installation quand la base est vide', async () => {
+test('le client affiche la creation de compte quand la base est vide', async () => {
   const elements = installDom();
   mockFetch((url) => {
     if (url.endsWith('/api/health')) {
@@ -80,8 +80,9 @@ test('le client affiche le formulaire de premiere installation quand la base est
   await new Promise((resolve) => setTimeout(resolve, 30));
   const app = elements.get('app');
   assert.ok(app, 'le conteneur app doit exister');
-  assert.match(app.innerHTML, /Première installation/);
+  assert.match(app.innerHTML, /Votre compte/);
   assert.match(app.innerHTML, /Jeton d’installation/);
+  assert.match(app.innerHTML, /Créer le compte/);
   assert.equal(elements.get('boot').hidden, true);
 });
 
@@ -100,6 +101,7 @@ test('le client affiche la connexion quand un compte existe deja', async () => {
   await new Promise((resolve) => setTimeout(resolve, 30));
   const app = elements.get('app');
   assert.match(app.innerHTML, /Connexion/);
-  assert.match(app.innerHTML, /Inscription désactivée/);
-  assert.doesNotMatch(app.innerHTML, /Première installation/);
+  assert.match(app.innerHTML, /Créer un autre compte/);
+  assert.match(app.innerHTML, /Changer de compte ne supprime rien/);
+  assert.doesNotMatch(app.innerHTML, /Votre compte/);
 });
