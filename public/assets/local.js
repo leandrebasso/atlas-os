@@ -1,6 +1,8 @@
 // Mode local : utilise quand aucune API n'est joignable (hebergement statique).
-// Les donnees restent dans IndexedDB, sur cet appareil uniquement.
+// Les comptes sont geres sur l'appareil (voir accounts.js) et chaque compte
+// dispose de sa propre base IndexedDB : changer de compte ne melange rien.
 import { store } from './store.js';
+import { accounts, validateEmail, validatePassword } from './accounts.js';
 
 export class LocalError extends Error {
   constructor(status, code, message) {
@@ -13,7 +15,18 @@ export class LocalError extends Error {
 const LIMIT = 500;
 let cache = null;
 
+export function resetCache() {
+  cache = null;
+}
+
+async function requireSession() {
+  const current = await accounts.current();
+  if (!current) throw new LocalError(401, 'unauthenticated', 'Connexion requise.');
+  return current;
+}
+
 async function records() {
+  await requireSession();
   if (!cache) {
     cache = new Map();
     for (const rec of await store.allRecords()) cache.set(rec.id, rec);
@@ -54,26 +67,63 @@ function newId() {
   return 'loc-' + stamp + random;
 }
 
+async function openAccountSession(account) {
+  store.setNamespace(accounts.namespaceFor(account.email));
+  resetCache();
+  await accounts.touch(account.email);
+}
+
 export const localApi = {
   async health() {
-    return { ok: true, mode: 'local', setupRequired: false, configured: { ai: false } };
+    return {
+      ok: true,
+      mode: 'local',
+      setupRequired: (await accounts.count()) === 0,
+      configured: { ai: false, database: false }
+    };
   },
-  async setup() {
-    return { ok: true };
+
+  async setup(data) {
+    const result = await accounts.register({
+      email: data?.email,
+      password: data?.password,
+      name: data?.name
+    });
+    await openAccountSession({ email: result.user.email, name: result.user.name });
+    return { ok: true, user: result.user, migrated: result.migrated || 0 };
   },
-  async login() {
-    return { ok: true };
+
+  async register(data) {
+    const result = await accounts.register({
+      email: data?.email,
+      password: data?.password,
+      name: data?.name
+    });
+    await openAccountSession({ email: result.user.email, name: result.user.name });
+    return { ok: true, user: result.user, migrated: result.migrated || 0 };
   },
+
+  async login(data) {
+    const result = await accounts.login({ email: data?.email, password: data?.password });
+    await openAccountSession(result.user);
+    return { ok: true, user: result.user };
+  },
+
   async logout() {
+    await accounts.logout();
+    resetCache();
+    store.setNamespace(null);
     return null;
   },
+
   async me() {
-    const name = (await store.getMeta('localName', 'Atlas')) || 'Atlas';
-    return { ok: true, user: { email: 'local@atlas', name } };
+    const current = await requireSession();
+    return { ok: true, user: { email: current.email, name: current.name } };
   },
+
   async pull(since) {
     const cursor = parseCursor(since);
-    const all = sortRecords((await records()).values ? [...(await records()).values()] : []);
+    const all = sortRecords([...((await records()).values())]);
     const rows = all.filter((rec) => rec.updatedAt > cursor.updatedAt || (rec.updatedAt === cursor.updatedAt && rec.id > cursor.id));
     const page = rows.slice(0, LIMIT);
     const last = page[page.length - 1];
@@ -85,6 +135,7 @@ export const localApi = {
       serverTime: Date.now()
     };
   },
+
   async put(id, input) {
     const data = input && input.data;
     const type = input && input.type;
@@ -106,6 +157,7 @@ export const localApi = {
     };
     return { ok: true, record: await persistRecord(rec) };
   },
+
   async remove(id, rev) {
     const current = (await records()).get(id);
     if (!current) return { ok: true, record: null };
@@ -115,6 +167,7 @@ export const localApi = {
     const rec = { ...current, rev: current.rev + 1, updatedAt: Date.now(), deleted: true };
     return { ok: true, record: await persistRecord(rec) };
   },
+
   async bulk(items) {
     const conflicts = [];
     for (const item of items || []) {
@@ -126,6 +179,7 @@ export const localApi = {
     }
     return { ok: true, applied: (items || []).length - conflicts.length, conflicts };
   },
+
   async stats() {
     const counts = {};
     let total = 0;
@@ -136,16 +190,18 @@ export const localApi = {
     }
     return { ok: true, counts, total };
   },
+
   async exportAll() {
-    const list = (await records()).values ? [...(await records()).values()].filter((rec) => !rec.deleted) : [];
+    const list = [...(await records()).values()].filter((rec) => !rec.deleted);
     return { ok: true, version: 2, mode: 'local', exportedAt: new Date().toISOString(), records: list };
   },
+
   async importData(payload, mode) {
     const list = Array.isArray(payload) ? payload : payload && Array.isArray(payload.records) ? payload.records : null;
     if (!list) throw new LocalError(400, 'invalid_payload', 'Format d import invalide.');
     if (mode === 'replace') {
       await store.clearAll();
-      cache = new Map();
+      resetCache();
     }
     let imported = 0;
     for (const item of list) {
@@ -165,10 +221,12 @@ export const localApi = {
     }
     return { ok: true, imported, mode: mode === 'replace' ? 'replace' : 'merge', backupId: null };
   },
+
   async backups() {
     const list = await readBackups();
     return { ok: true, backups: list.map((b) => ({ id: b.id, label: b.label, createdAt: b.createdAt, count: b.records.length })) };
   },
+
   async createBackup() {
     const list = await readBackups();
     const snapshot = [...(await records()).values()].filter((rec) => !rec.deleted);
@@ -177,35 +235,50 @@ export const localApi = {
     await writeBackups(list);
     return { ok: true, backup: { id: backup.id, label: backup.label, createdAt: backup.createdAt, count: snapshot.length } };
   },
+
   async restoreBackup(id) {
     const list = await readBackups();
     const backup = list.find((b) => b.id === id);
     if (!backup) throw new LocalError(404, 'not_found', 'Sauvegarde introuvable.');
     await store.clearAll();
-    cache = new Map();
+    resetCache();
     for (const rec of backup.records) await persistRecord({ ...rec, updatedAt: Date.now() });
     return { ok: true, restored: backup.records.length };
   },
+
   async deleteBackup(id) {
     const list = await readBackups();
     await writeBackups(list.filter((b) => b.id !== id));
     return { ok: true };
   },
+
   async sessions() {
     const since = (await store.getMeta('localSince', null)) || Date.now();
     await store.setMeta('localSince', since);
     return { ok: true, sessions: [{ id: 'appareil', current: true, createdAt: since, userAgent: 'Cet appareil', ip: '—' }] };
   },
+
   async revokeSessions() {
     return { ok: true, revoked: 0 };
   },
-  async changePassword() {
-    throw new LocalError(400, 'local_mode', 'Le mot de passe appartient au serveur. En mode local, protegez l appareil par son code.');
+
+  async changePassword(data) {
+    const current = await requireSession();
+    await accounts.changePassword({
+      email: current.email,
+      current: data?.current,
+      next: data?.next
+    });
+    return { ok: true };
   },
+
   async aiStatus() {
     return { ok: true, configured: false, model: '' };
   },
+
   async aiChat() {
     throw new LocalError(501, 'ai_not_configured', 'Assistant IA non configure : ajoutez une cle cote serveur pour l activer.');
   }
 };
+
+export { validateEmail, validatePassword };
