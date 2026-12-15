@@ -1,12 +1,12 @@
-# Rapport de tests — ATLAS OS V2
+# Rapport de tests — ATLAS OS V2.2
 
-Exécution réelle du 10 décembre 2026, Node v22.23.2 :
+Exécution réelle du 15 décembre 2026, Node v22.23.2 :
 
 ```bash
 node --test tests/*.test.js
 ```
 
-Résultat : **41 tests, 41 réussis, 0 échec** (1,6 s).
+Résultat : **51 tests, 51 réussis, 0 échec** (2,0 s).
 
 Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL sur une base SQLite en mémoire via un adaptateur qui expose l'interface Cloudflare D1. Les tests d'interface chargent le vrai `app.js` avec un DOM minimal et un `fetch` simulé.
 
@@ -17,7 +17,8 @@ Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL sur une bas
 | `health` indique qu'une installation est requise sur une base vide | réussi |
 | Installation refusée sans jeton ou avec un jeton erroné | réussi |
 | Installation : hash PBKDF2, cookie HttpOnly/Secure/SameSite | réussi |
-| Une seconde inscription est impossible | réussi |
+| Une seconde inscription avec la même adresse est refusée (409) | réussi |
+| L'inscription est plafonnée par `MAX_ACCOUNTS` (403 au-delà) | réussi |
 | Accès aux données refusé sans session ou avec un cookie forgé | réussi |
 | Mauvais mot de passe, puis blocage après 8 échecs (429) | réussi |
 | Connexion valide puis accès autorisé | réussi |
@@ -76,6 +77,25 @@ Les tests exécutent le vrai routeur, le vrai hachage et le vrai SQL sur une bas
 | Santé et compte servis par le mode local | réussi |
 
 Le mode local exécute les fonctions réelles de public/assets/local.js avec le vrai store.js ; sans IndexedDB, celui-ci retombe sur sa mémoire interne, exactement comme un navigateur sans stockage persistant.
+
+## Comptes — 10 tests
+
+`tests/accounts.test.js` exerce le module `public/assets/accounts.js`, l'API locale et le stockage :
+
+| Test | Résultat |
+| --- | --- |
+| Création de compte, session et identité (`me`) | réussi |
+| Adresse en double refusée | réussi |
+| Mot de passe de moins de 12 caractères refusé | réussi |
+| Mauvais mot de passe refusé | réussi |
+| Écriture automatique sur le compte actif (révision 1) | réussi |
+| Cloisonnement : le compte B ne voit rien du compte A | réussi |
+| Espaces de stockage distincts (`u-<adresse>`) | réussi |
+| La déconnexion ne supprime aucune donnée | réussi |
+| Changement de mot de passe : ancien refusé, nouveau accepté | réussi |
+| Le cache mémoire d'un compte ne contient pas les données d'un autre | réussi |
+
+Les tests d'interface (`tests/ui.test.js`) chargent le vrai `app.js` et vérifient l'écran de création de compte sur une base vide, puis l'écran de connexion avec le sélecteur de comptes.
 
 ## Ce que ces tests ne prouvent pas
 
